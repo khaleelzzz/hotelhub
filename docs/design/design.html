@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HotelHub - Design Document</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
+  @page wide { size: A4 landscape; margin: 10mm; }
+  body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 10.5pt; line-height: 1.42; color: #1d1d1f; }
+  h1 { font-size: 22pt; margin: 0 0 4mm 0; }
+  h2 { font-size: 15pt; border-bottom: 2px solid #2b5797; padding-bottom: 1.5mm; margin-top: 8mm; color: #1f3f73; page-break-after: avoid; }
+  h3 { font-size: 12pt; margin: 5mm 0 2mm; color: #1f3f73; page-break-after: avoid; }
+  h4 { font-size: 10.5pt; margin: 3mm 0 1mm; page-break-after: avoid; }
+  p { margin: 1.5mm 0 2.5mm; }
+  table { border-collapse: collapse; width: 100%; margin: 2mm 0 4mm; font-size: 9pt; page-break-inside: auto; }
+  tr { page-break-inside: avoid; }
+  th, td { border: 1px solid #b9c3d0; padding: 1.4mm 1.8mm; vertical-align: top; text-align: left; }
+  th { background: #e6edf6; }
+  code, pre { font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; font-size: 8.4pt; }
+  pre { background: #f5f7fa; border: 1px solid #dde3ea; padding: 2mm 3mm; white-space: pre-wrap; page-break-inside: avoid; margin: 1.5mm 0 3mm; }
+  .cover { page-break-after: always; padding-top: 40mm; }
+  .cover .sub { font-size: 13pt; color: #444; }
+  .meta td { border: none; padding: 1mm 3mm 1mm 0; font-size: 10.5pt; }
+  .todo { background: #fff3cd; border: 1px solid #e0c36a; padding: 2mm 3mm; margin: 2mm 0 3mm; }
+  .wide { page: wide; page-break-before: always; text-align: center; }
+  .wide img { width: 100%; height: 172mm; object-fit: contain; }
+  .wide .cap { font-size: 9pt; color: #555; margin-top: 2mm; }
+  .pattern { page-break-inside: avoid; }
+  .pattern img { display: block; max-width: 100%; max-height: 95mm; margin: 2mm auto 3mm; }
+  .grid2 { display: flex; gap: 5mm; }
+  .grid2 > div { flex: 1; }
+  .pass { color: #1a7f37; font-weight: bold; }
+  .small { font-size: 8.8pt; color: #555; }
+  .pb { page-break-before: always; }
+  ul { margin: 1mm 0 3mm; padding-left: 6mm; }
+  li { margin: 0.6mm 0; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <h1>HotelHub</h1>
+  <p class="sub">Final Project - Advanced Software Engineering<br>An-Najah National University</p>
+  <p class="sub">Design Document</p>
+  <table class="meta" style="width:auto;margin-top:12mm">
+    <tr><td><b>Student</b></td><td>Khaleel Ghazal - 11822730</td></tr>
+    <tr><td><b>Instructor</b></td><td>Dr. Moamin Abughazala</td></tr>
+    <tr><td><b>Repository</b></td><td>[Git repository URL] - tags <code>v1.0</code> (before the change request) and <code>v1.1</code> (after)</td></tr>
+    <tr><td><b>Language</b></td><td>Java 17, Maven, JUnit 5 - no frameworks in the domain</td></tr>
+  </table>
+  <h3 style="margin-top:14mm">Contents</h3>
+  <ol>
+    <li>Part A - Diagnosis of the legacy system</li>
+    <li>Part B - Requirements coverage and class diagrams</li>
+    <li>Part C - OOP and SOLID in the new design</li>
+    <li>Part C - Design pattern justifications (C2, C4, C5)</li>
+    <li>Acceptance scenarios (Appendix A) - results</li>
+    <li>Part D - Change Impact Report</li>
+    <li>Decisions and assumptions</li>
+    <li>Contribution statement</li>
+    <li>AI Usage Statement</li>
+  </ol>
+</div>
+
+<!-- ======================================================================= PART A -->
+<h2>1. Part A - Diagnosis of the legacy system</h2>
+<p>We compiled and ran <code>legacy-hotel</code> as delivered (<code>javac *.java &amp;&amp; java Main</code>). The run itself shows several of the
+problems below. Lina's total is stored as <code>1300.0409999999997</code> and Omar's as <code>208.79999999999998</code>. Sara is refused
+<i>"no DOUBLE room available"</i> because a room, once booked, is treated as booked forever. Ahmad's cancellation refunds
+139.20 (80%), and that rule appears nowhere in the requirements. The report then counts only the two bookings still in memory.</p>
+
+<table>
+<tr><th style="width:3%">#</th><th style="width:19%">File / method</th><th style="width:30%">Problem</th><th style="width:17%">Principle / smell violated</th><th style="width:31%">Consequence</th></tr>
+<tr><td>1</td><td><code>HotelManager</code> (whole class)</td><td>One class books rooms, prices them, persists rows, sends email, prints receipts, writes reports, sends promotions and cleans rooms.</td><td><b>SRP</b> - God class</td><td>Every new feature (payments, SMS, housekeeping) edits the same class. Changes collide and break unrelated behaviour. It cannot be unit-tested piece by piece.</td></tr>
+<tr><td>2</td><td><code>HotelManager.bookRoom</code> - <code>switch (roomType)</code> (lines 47-60)</td><td>Room-type charges are chosen by a switch on a string. The room list in the constructor hard-codes types too.</td><td><b>OCP</b>; switch on type code</td><td>Adding a room type means editing the switch, the constructor and anything else that knows the strings. A typo in <code>"SUTE"</code> compiles and fails at run time.</td></tr>
+<tr><td>3</td><td><code>MaintenanceRoom</code> extends <code>Room</code></td><td><code>getPrice()</code> throws <code>IllegalStateException</code> and <code>setPrice()</code> throws <code>UnsupportedOperationException</code>. A status is modelled as a subclass.</td><td><b>LSP</b>; refused bequest</td><td>Code that works with a <code>Room</code> crashes when given a <code>MaintenanceRoom</code>. A room can never leave maintenance, because an object cannot change its class.</td></tr>
+<tr><td>4</td><td><code>bookRoom</code> - <code>if (r instanceof MaintenanceRoom) continue;</code> (line 34)</td><td>Callers must type-check to avoid the LSP violation in #3.</td><td><b>OCP / LSP</b>; instanceof check</td><td>Every new "special" room needs another type check in every loop that walks the rooms.</td></tr>
+<tr><td>5</td><td><code>HotelService</code> + <code>HousekeepingStaff</code></td><td>Fat interface: five unrelated operations. <code>HousekeepingStaff</code> must implement <code>bookRoom</code>/<code>cancelBooking</code> by throwing and leaves the report/promotion methods empty.</td><td><b>ISP</b> (and LSP)</td><td>Clients see operations they must never call. Calling one fails at run time or does nothing without telling anyone. Any change to the interface touches every implementer.</td></tr>
+<tr><td>6</td><td><code>HotelManager</code> fields <code>new MySqlDatabase()</code>, <code>new EmailSender()</code>; <code>HousekeepingStaff(HotelManager)</code></td><td>High-level policy creates and depends on concrete low-level classes. Constructing the manager opens a "MySQL connection".</td><td><b>DIP</b>; hidden dependencies</td><td>Nothing can be replaced by an in-memory repository, a fake mailer or an SMS channel without editing the class. Tests would hit the database and the mail server.</td></tr>
+<tr><td>7</td><td><code>bookRoom</code> - <code>LocalDate.now().getMonthValue()</code> (line 61)</td><td>Summer surcharge depends on the day the code <i>runs</i>, not on the check-in date (there are no dates at all).</td><td>Hidden dependency on the system clock; <b>bug</b></td><td>Prices are wrong for any booking made outside the stay month. Season rules cannot be tested or demonstrated on another date.</td></tr>
+<tr><td>8</td><td><code>bookRoom</code> / <code>cancelBooking</code> - <code>double total</code></td><td>Money stored in <code>double</code>. Rounding happens only at display time with <code>String.format</code>.</td><td>Money as double</td><td>Stored totals like <code>1300.0409999999997</code>. Sums in reports drift, refunds such as <code>total * 0.8</code> are inexact, and there is no defined rounding mode.</td></tr>
+<tr><td>9</td><td><code>bookings</code>: <code>Map&lt;Integer, String&gt;</code> holding <code>"name,email,room,nights,total"</code></td><td>A booking is a CSV string parsed with <code>split(",")[4]</code> everywhere.</td><td>Primitive obsession; no domain model</td><td>A guest name containing a comma corrupts the data. Field positions are magic indexes. There is no place for status, dates, extras or payments.</td></tr>
+<tr><td>10</td><td><code>guestName.startsWith("VIP:")</code> (lines 68, 108)</td><td>Membership is encoded inside the name string.</td><td>Magic string; primitive obsession</td><td>Cannot express REGULAR/SILVER/GOLD. The "VIP:" prefix also appears in emails and receipts ("Dear VIP:Lina").</td></tr>
+<tr><td>11</td><td><code>bookRoom</code> / <code>cancelBooking</code> - 1.20, 0.90, 0.85, 1.16, 10, 30, 25, 0.5, 0.8</td><td>Business numbers inlined without names. The order of adjustments is implicit.</td><td>Magic numbers</td><td>A VAT change needs a search through the code, and it is unclear which numbers are policy and which are arithmetic.</td></tr>
+<tr><td>12</td><td><code>isBooked(int)</code> (lines 155-160)</td><td>Availability ignores dates: any booking of the room blocks it.</td><td><b>Bug</b>; missing concept (date range)</td><td>Sara is refused although nothing overlaps. Each room can be sold once in its lifetime.</td></tr>
+<tr><td>13</td><td><code>bookRoom</code> returns <code>-1</code>; <code>cancelBooking</code> prints "ERROR"; <code>generateMonthlyReport</code> catches <code>IOException</code></td><td>Errors are reported with <code>println</code> and sentinel values. The FileWriter is not closed if a write fails.</td><td>Poor error handling</td><td>Callers can ignore failures (<code>-1</code> is a valid-looking id). Problems are lost in the console, and the file handle can leak.</td></tr>
+<tr><td>14</td><td><code>Room.clean</code> - <code>public boolean</code></td><td>Public mutable field. Nothing ever sets it to <code>false</code>.</td><td>Broken encapsulation</td><td>Any class can change a room's state. Cleaning has no effect, and there is no room status (DIRTY/OCCUPIED).</td></tr>
+<tr><td>15</td><td><code>cancelBooking</code></td><td>Refund rules (VIP 100%, 7+ nights 50%, else 80%) are invented and ignore days-before-check-in. No refund is actually paid. The row is deleted by matching its full string.</td><td><b>Bug</b>; missing lifecycle</td><td>Wrong refunds. The booking history is destroyed, so revenue and refunds cannot be reported. A different double formatting makes the delete silently fail.</td></tr>
+<tr><td>16</td><td><code>bookRoom</code> - confirmation email + receipt</td><td>A booking is "confirmed" immediately, with no payment and no state machine.</td><td>Missing domain concept (lifecycle)</td><td>Cannot support PENDING → CONFIRMED → CHECKED_IN → CHECKED_OUT, cancellation or no-show without rewriting <code>bookRoom</code>.</td></tr>
+<tr><td>17</td><td><code>generateMonthlyReport</code></td><td>Sums every booking in memory, with no month filter and no occupancy. The file name is hard-coded.</td><td>SRP; <b>bug</b></td><td>The "monthly" report is not monthly. Cancelled bookings vanish, so revenue is overstated or understated.</td></tr>
+<tr><td>18</td><td><code>MySqlDatabase.TABLE</code> - <code>static</code> list; <code>selectAll()</code> returns it</td><td>Global mutable state shared by every instance, handed out unprotected.</td><td>Global state; encapsulation</td><td>Callers can modify the "table" directly, and instances interfere with each other (and with tests).</td></tr>
+</table>
+<p class="small">All five SOLID principles appear: S (#1, #17), O (#2, #4), L (#3, #4, #5), I (#5), D (#6).</p>
+
+<h3>1.1 Three problems and how the new design fixes them</h3>
+
+<h4>Problem #2 - switch on room type (OCP)</h4>
+<div class="grid2"><div>
+<pre>// legacy HotelManager.bookRoom
+double total = room.getPrice() * nights;
+switch (roomType) {
+  case "SINGLE": break;
+  case "DOUBLE": total = total + 10 * nights; break;
+  case "SUITE":  total = total + 30 * nights;
+                 total = total + 25; break;
+  default: System.out.println("ERROR..."); return -1;
+}</pre></div><div>
+<pre>// new: each room type knows its own charges
+public abstract class Room {
+    public abstract Money chargesFor(int nights);
+}
+public class SuiteRoom extends Room {
+    public Money chargesFor(int nights) {
+        return NIGHTLY_RATE.plus(BUTLER_PER_NIGHT)
+                .times(nights).plus(WELCOME_BASKET_ONCE);
+    }
+}</pre></div></div>
+<p>Polymorphism replaces the switch. A new type such as <code>FamilyRoom</code> is one new <code>Room</code> subclass plus one
+<code>RoomFactory</code>, registered in <code>CompositionRoot</code>. The loader (<code>RoomFileLoader</code>), the pricing service and
+the decorators are not touched. Extras (decorators) and seasonal/membership adjustments (strategy) are separate classes, so
+<code>PricingService.quote</code> holds no type knowledge at all.</p>
+
+<h4>Problem #3/#4 - MaintenanceRoom subclass and instanceof (LSP)</h4>
+<div class="grid2"><div>
+<pre>// legacy
+public class MaintenanceRoom extends Room {
+  public double getPrice() {
+    throw new IllegalStateException(...);
+  }
+}
+for (Room r : rooms) {
+  if (r instanceof MaintenanceRoom) continue;
+  ...
+}</pre></div><div>
+<pre>// new: status is state, not type
+public enum RoomStatus {
+    AVAILABLE(true, true), OCCUPIED(true, false),
+    DIRTY(true, false), MAINTENANCE(false, false);
+    public boolean isBookable() { ... }
+    public boolean isReadyForCheckIn() { ... }
+}
+room.ensureBookable();  // throws RoomUnderMaintenanceException</pre></div></div>
+<p>Every <code>Room</code> subtype honours the full <code>Room</code> contract, so none of them throws from an inherited method.
+Maintenance, dirty and occupied are values of <code>RoomStatus</code>, which can change at run time (<code>startMaintenance</code>,
+<code>markCleaned</code>). The rules live on the enum, so no caller needs a type or status check.</p>
+
+<h4>Problems #8/#9 - money as double and bookings as CSV strings</h4>
+<div class="grid2"><div>
+<pre>// legacy
+String row = guestName + "," + guestEmail + ","
+        + room.getNumber() + "," + nights + "," + total;
+bookings.put(id, row);
+...
+double total = Double.parseDouble(parts[4]);
+refund = total * 0.8;</pre></div><div>
+<pre>// new
+public final class Money {               // immutable
+    private final BigDecimal amount;     // scale 2, HALF_UP
+    public static Money of(BigDecimal a) { ... }
+    public Money times(BigDecimal factor) { ... }
+}
+public class Booking {   // real entity, Builder-created
+    private final Guest guest; private final Room room;
+    private final DateRange stay; private final PriceQuote quote;
+    private BookingState state; ...
+}</pre></div></div>
+<p><code>Money</code> keeps BigDecimal at scale 2. <code>PricingService</code> multiplies unrounded BigDecimals and rounds exactly once
+(HALF_UP) after VAT, which is why P3 gives 1702.56. A <code>Booking</code> is a typed object with value objects
+(<code>DateRange</code>, <code>Email</code>, <code>Money</code>), a lifecycle state and payment/refund receipts. It is stored through
+<code>BookingRepository</code>, so nothing is parsed from strings.</p>
+
+<!-- ======================================================================= PART B -->
+<h2 class="pb">2. Part B - Requirements coverage and class diagrams</h2>
+<h3>2.1 Requirement → design traceability</h3>
+<table>
+<tr><th style="width:30%">Requirement (B1)</th><th>Where it is implemented</th></tr>
+<tr><td>Room types and charges</td><td><code>SingleRoom / DoubleRoom / SuiteRoom.chargesFor(nights)</code>; loaded from <code>rooms.txt</code> by <code>RoomFileLoader</code> + <code>RoomFactory</code></td></tr>
+<tr><td>Room status rules</td><td><code>RoomStatus</code> (bookable / ready for check-in), <code>Room.ensureBookable / occupy / vacate / markCleaned</code></td></tr>
+<tr><td>Guest, email validation, optional phone</td><td><code>Guest</code>, <code>Email.of</code> (<code>InvalidEmailException</code>), <code>PhoneNumber</code>, <code>Optional&lt;PhoneNumber&gt;</code>; <code>MembershipLevel</code></td></tr>
+<tr><td>Booking, extras, nights, check-out after check-in</td><td><code>Booking.Builder.build()</code>, <code>DateRange.of</code> (<code>InvalidDateRangeException</code>), <code>BookingExtra</code></td></tr>
+<tr><td>No double booking; same-day turnover allowed</td><td><code>DateRange.overlaps</code> (half-open interval), <code>Booking.conflictsWith</code>, <code>BookingService.create</code> → <code>RoomNotAvailableException</code></td></tr>
+<tr><td>Lifecycle, cancel, no-show, check-in rules</td><td><code>BookingState</code> + 6 state classes; date rules in <code>Booking.checkIn / markNoShow</code></td></tr>
+<tr><td>Check-out → DIRTY + housekeeping task</td><td><code>Room.vacate</code>; <code>CHECKED_OUT</code> event → <code>HousekeepingCheckOutListener</code> → <code>HousekeepingService.createTask</code></td></tr>
+<tr><td>Pricing order, policies, rounding</td><td><code>PricingService</code> (decorated subtotal → <code>PricingPolicy</code> → VAT → one rounding); <code>PricingPolicySelector</code> switches at runtime; <code>PriceQuote</code> frozen on the booking</td></tr>
+<tr><td>Payments, provider by configuration, limits</td><td><code>PaymentGateway</code> adapters, <code>PaymentGatewaySelector</code> (<code>hotelhub.properties: payment.provider</code>), <code>PaymentDeclinedException</code> keeps PENDING</td></tr>
+<tr><td>Refunds by days / GOLD; same provider</td><td><code>TieredRefundPolicy</code>, <code>FullRefundPolicy</code>, <code>MembershipRefundCalculator</code>; <code>PaymentService.refund</code> uses the receipt's provider</td></tr>
+<tr><td>Notifications, audit</td><td><code>BookingEventBus</code> + email, SMS (only with phone), housekeeping and audit listeners</td></tr>
+<tr><td>Housekeeping tasks</td><td><code>HousekeepingService.openTasks / markRoomCleaned</code></td></tr>
+<tr><td>Monthly report (console + text file)</td><td><code>ReportService.monthly</code>, <code>ReportFormatter</code>, <code>TextFileReportExporter</code></td></tr>
+<tr><td>Undo / redo (C5)</td><td><code>CommandHistory</code>, <code>CreateBookingCommand</code>, <code>CheckInCommand</code>, <code>CheckOutCommand</code>, <code>CancelBookingCommand</code></td></tr>
+</table>
+
+<h3>2.2 Class diagrams</h3>
+<p>The diagrams are PlantUML sources in <code>docs/uml/*.puml</code>: one package overview plus one detailed diagram per package (the large model package is split over two pages). Every
+class, interface, abstract class, enum and record in the code appears in the detailed diagram for its package. Members are shown with visibility
+(<code>+ - # ~</code>); static members are underlined and abstract ones are in italics; <code>toString</code>, <code>equals</code>, <code>hashCode</code> and <code>compareTo</code> are omitted to keep the boxes readable. Relationship kinds: generalization (solid line, hollow triangle),
+realization (dashed line, hollow triangle), composition (filled diamond), aggregation (hollow diamond), association (solid arrow, with
+multiplicities) and dependency (dashed arrow). Colours help reading: blue = generalization, green = realization, purple = composition/aggregation, black = association, grey = dependency. Pattern participants carry stereotypes such as «Strategy», «Adapter», «State» and «Invoker».
+Each package diagram shows that package's outgoing relationships. Classes from other packages appear as grey name-only boxes.</p>
+<p><b>Keeping diagram and code in sync.</b> <code>docs/uml/generate.py</code> fails if a class in the code is missing from the diagrams, if the diagrams name a
+class that does not exist, or if an <code>extends</code>/<code>implements</code> in the code is missing from the diagrams (or the
+other way round). It checks 140 types and 210 relationships. Relationships, multiplicities and pattern roles are written by hand in
+<code>docs/uml/model.py</code>.</p>
+
+<!--FIGURES-START-->
+<div class="wide"><img src="../uml/render/01-overview.svg"><div class="cap">Figure 1 - Package overview: every package with its key classes and pattern roles. Dashed arrows are package dependencies.</div></div>
+<div class="wide"><img src="../uml/render/02a-model-booking.svg"><div class="cap">Figure 2a - Package model, part 1: Booking (State context, Builder product), Booking.Builder, the memento and receipts.</div></div>
+<div class="wide"><img src="../uml/render/02b-model-guest-room.svg"><div class="cap">Figure 2b - Package model, part 2: Guest, Room hierarchy (Factory Method products), value objects and housekeeping.</div></div>
+<div class="wide"><img src="../uml/render/03-model-state.svg"><div class="cap">Figure 3 - Package model.state (State). Brown dashed arrows show which state each action returns.</div></div>
+<div class="wide"><img src="../uml/render/04-model-factory.svg"><div class="cap">Figure 4 - Package model.factory (Factory Method).</div></div>
+<div class="wide"><img src="../uml/render/05-pricing.svg"><div class="cap">Figure 5 - Package pricing (Strategy + Decorator).</div></div>
+<div class="wide"><img src="../uml/render/06-refund.svg"><div class="cap">Figure 6 - Package refund (Strategy).</div></div>
+<div class="wide"><img src="../uml/render/07-payment.svg"><div class="cap">Figure 7 - Packages payment, payment.adapter and the unmodified com.thirdparty SDK (Adapter).</div></div>
+<div class="wide"><img src="../uml/render/08-notification.svg"><div class="cap">Figure 8 - Packages notification and audit (Observer).</div></div>
+<div class="wide"><img src="../uml/render/09-repository.svg"><div class="cap">Figure 9 - Packages repository and repository.memory.</div></div>
+<div class="wide"><img src="../uml/render/10-service-report.svg"><div class="cap">Figure 10 - Packages service and report.</div></div>
+<div class="wide"><img src="../uml/render/11-command.svg"><div class="cap">Figure 11 - Package command (Command + Memento).</div></div>
+<div class="wide"><img src="../uml/render/12-app-ui.svg"><div class="cap">Figure 12 - Packages app, ui and scenario. CompositionRoot is the only place that creates concrete infrastructure.</div></div>
+<div class="wide"><img src="../uml/render/13-exception.svg"><div class="cap">Figure 13 - Package exception.</div></div>
+<!--FIGURES-END-->
+
+<!-- ======================================================================= PART C -->
+<h2 class="pb">3. Part C - OOP and SOLID in the new design</h2>
+<table>
+<tr><th style="width:30%">C1 rule</th><th>How the code meets it</th></tr>
+<tr><td>No instanceof, no switch/if chains on room type, booking status or provider</td><td>Room charges are polymorphic. Booking behaviour is delegated to state objects; status flags such as <code>blocksRoom()</code>, <code>countsTowardRevenue()</code> and <code>refundDue()</code> are methods on the state classes. Providers are looked up by key in a map. <code>grep -r instanceof src/main/java/edu</code> finds nothing, and there are no <code>switch</code> statements.</td></tr>
+<tr><td>Constructor injection; only Main/composition root creates infrastructure</td><td>Every service takes its collaborators in its constructor. <code>CompositionRoot.assemble</code> (called only from <code>Main</code>) creates the repositories, SDK clients, adapters, policies, listeners and senders.</td></tr>
+<tr><td>Small interfaces</td><td>For example <code>PriceQuoter</code> (1 method), <code>RefundCalculator</code> (1), <code>BookingEventListener</code> (1), <code>BookingEventPublisher</code> (1), <code>EmailSender</code>/<code>SmsSender</code> (1), <code>ReportExporter</code> (1), <code>PaymentGateway</code> (3). Housekeeping never sees booking operations. No class implements a method only to throw.</td></tr>
+<tr><td>Money as BigDecimal; no public mutable fields; unmodifiable collections</td><td><code>Money</code> holds BigDecimal at scale 2, HALF_UP. All fields are private. Repositories return <code>List.copyOf</code>; logs and outboxes return <code>Collections.unmodifiableList</code>; <code>Booking.extras()</code> is <code>List.copyOf</code>.</td></tr>
+<tr><td>Immutable value objects</td><td><code>Money</code>, <code>DateRange</code>, <code>Email</code>, <code>PhoneNumber</code> (final classes, private constructors, validating factories) and the records <code>PriceQuote</code>, <code>PaymentReceipt</code>, <code>RefundReceipt</code>, <code>BookingSnapshot</code>.</td></tr>
+<tr><td>Meaningful custom exceptions</td><td>21 exception classes under <code>HotelHubException</code>, for example <code>RoomNotAvailableException</code>, <code>RoomUnderMaintenanceException</code>, <code>InvalidStateTransitionException</code>, <code>PaymentDeclinedException</code> and <code>UndoNotAllowedException</code>. The console shows the message and never crashes.</td></tr>
+<tr><td>Injected Clock</td><td><code>BookingService</code>, <code>HousekeepingService</code> and <code>InMemoryAuditLog</code> receive a <code>java.time.Clock</code>. <code>AdjustableClock</code> lets the manager menu and the scenarios set "today".</td></tr>
+<tr><td>Repositories</td><td><code>RoomRepository</code>, <code>GuestRepository</code>, <code>BookingRepository</code>, <code>HousekeepingTaskRepository</code>, each with an in-memory implementation.</td></tr>
+</table>
+
+<h3>3.1 SOLID in one paragraph each</h3>
+<p><b>S</b> - Pricing (<code>PricingService</code>), refunds (<code>MembershipRefundCalculator</code>), payments
+(<code>PaymentService</code>), notification (one listener per channel), persistence (repositories), reporting
+(<code>ReportService</code> computes, <code>ReportFormatter</code> formats, <code>TextFileReportExporter</code> writes) and console I/O
+(<code>ConsoleIO</code>/<code>Menu</code>) each have one reason to change.<br>
+<b>O</b> - New room types, extras, pricing policies, refund policies, payment providers and notification channels are added as new classes and
+registered in <code>CompositionRoot</code>. Existing classes stay closed.<br>
+<b>L</b> - Every <code>Room</code>, <code>BookingState</code>, <code>PricingPolicy</code> and <code>PaymentGateway</code> implementation honours its
+supertype's contract. States reject disallowed actions with the documented exception instead of breaking the contract.<br>
+<b>I</b> - Clients depend on narrow interfaces: the builder needs only <code>PriceQuoter</code>, and booking states need only <code>RefundCalculator</code>.<br>
+<b>D</b> - <code>BookingService</code> depends on <code>BookingRepository</code>, <code>PriceQuoter</code>,
+<code>RefundCalculator</code>, <code>BookingEventPublisher</code> and <code>Clock</code>. Concrete classes are chosen in one place.</p>
+
+<!-- ======================================================================= PATTERNS -->
+<h2 class="pb">4. Design pattern justifications</h2>
+<p class="small">Each mini-diagram maps our classes to the pattern roles. Full members are in the package diagrams in section 2.</p>
+
+<div class="pattern">
+<h3>4.1 Factory Method - room creation</h3>
+<img src="../uml/render/p-factory.svg">
+<p><b>Problem.</b> <code>rooms.txt</code> lists rooms as <code>TYPE;NUMBER[;STATUS]</code>, and adding a type must not change the loader.<br>
+<b>Solution.</b> <code>RoomFactory</code> declares <code>createRoom(number, status)</code> and <code>typeCode()</code>, with one concrete creator per type.
+<code>RoomFileLoader</code> looks up the factory for the TYPE token in <code>RoomFactoryRegistry</code> and calls it. An unknown token raises
+<code>UnknownRoomTypeException</code> with the line number.<br>
+<b>Without it.</b> The loader would hold <code>if ("SUITE".equals(type)) new SuiteRoom(...) else if ...</code>, the same OCP violation as legacy
+problem #2.<br>
+<b>Trade-offs.</b> There is one small factory class per room type, plus registration in <code>CompositionRoot</code>. A reflection- or
+lambda-based registry would be shorter but less explicit.</p>
+</div>
+
+<div class="pattern">
+<h3>4.2 Builder - booking creation</h3>
+<img src="../uml/render/p-builder.svg" style="max-height:60mm">
+<p><b>Problem.</b> A booking has five required inputs, three optional priced extras and optional special requests. It must be valid and priced the
+moment it exists.<br>
+<b>Solution.</b> <code>Booking.builder().guest(g).room(r).checkIn(d1).checkOut(d2).withExtraBed().withLateCheckout().specialRequests("...")</code>.
+<code>build()</code> reports every missing field in one <code>InvalidBookingException</code>, checks that check-out is after check-in and that check-in is not in
+the past, then asks the injected <code>PriceQuoter</code> for the price. <code>Booking</code> has a private constructor, so an invalid or unpriced
+booking cannot exist. <code>BookingService</code> supplies the id, today's date and the quoter.<br>
+<b>Without it.</b> Either a constructor with 9+ parameters (easy to mix up the two dates), several overloaded constructors, or setters that leave
+half-built bookings around.<br>
+<b>Trade-offs.</b> The builder mirrors the booking's fields, and validation lives in <code>build()</code>, not in the compiler.</p>
+</div>
+
+<div class="pattern">
+<h3>4.3 Strategy - pricing policy and refund policy</h3>
+<img src="../uml/render/p-strategy.svg">
+<p><b>Problem.</b> The manager switches between Standard and Ramadan Offer at runtime. Existing bookings must keep their price. Refund rules
+differ by membership.<br>
+<b>Solution.</b> <code>PricingPolicy.apply(subtotal, context)</code> has two implementations. <code>StandardPricingPolicy</code> is itself composed of
+ordered <code>PriceAdjustment</code>s (summer → long stay → membership), so their order is explicit and each rule can be tested alone.
+<code>PricingPolicySelector</code> holds the active policy, and the result is frozen in the booking's <code>PriceQuote</code> (P5).
+<code>RefundPolicy</code> has <code>TieredRefundPolicy</code> and <code>FullRefundPolicy</code>. <code>MembershipRefundCalculator</code> maps
+GOLD to the full policy, as configured in <code>CompositionRoot</code>.<br>
+<b>Without it.</b> <code>if (ramadanActive) ... else { if (summer) ...; if (longStay) ...; if (gold) ... }</code> inside the pricing method,
+plus a second if-chain for refunds.<br>
+<b>Trade-offs.</b> More classes, and someone must own the "active" choice (the selector). A policy cannot round, because the spec forbids
+rounding intermediate steps, so policies return an unrounded BigDecimal.</p>
+</div>
+
+<div class="pattern">
+<h3>4.4 Decorator - extras</h3>
+<img src="../uml/render/p-decorator.svg">
+<p><b>Problem.</b> Extra bed (per night), airport pickup (once) and late checkout (once) can be combined in any order.<br>
+<b>Solution.</b> <code>PriceCalculator.subtotal(stay)</code>. <code>RoomPriceCalculator</code> is the concrete component, and
+<code>ExtraChargeDecorator</code> wraps another calculator and adds its own charge. Each <code>BookingExtra</code> constant knows its decorator, so
+<code>PricingService</code> simply wraps the base calculator once per selected extra. <code>describe()</code> builds the price breakdown
+shown to the receptionist. The test <code>decoratorsCanBeCombinedInAnyOrder</code> checks that the order of extras does not change the result.<br>
+<b>Without it.</b> Boolean flags and an <code>if</code> per extra in the pricing method, or a subclass per combination (2³ = 8).<br>
+<b>Trade-offs.</b> A chain of small objects is harder to debug than one method. For additive charges the order is irrelevant, but an extra
+that multiplied would make the order matter.</p>
+</div>
+
+<div class="pattern">
+<h3>4.5 Adapter - payment providers</h3>
+<img src="../uml/render/p-adapter.svg">
+<p><b>Problem.</b> <code>PayFastClient.makeTxn</code> takes cents, returns an <code>int</code> code (0 / 402 / 451) and gives no transaction id.
+<code>GlobalPayGateway.charge</code> takes BigDecimal and throws a checked <code>GlobalPayException</code> with a text reason. Neither SDK may
+be modified, and neither's error style may leak into the system.<br>
+<b>Solution.</b> Our own target interface <code>PaymentGateway</code> (charge, refund, providerName). <code>PayFastPaymentAdapter</code>
+converts Money to cents, maps codes 402/451 to <code>PaymentDeclinedException</code> and anything else to <code>PaymentFailedException</code>,
+and issues its own transaction reference. <code>GlobalPayPaymentAdapter</code> catches <code>GlobalPayException</code> and translates it the same
+way. <code>PaymentGatewaySelector</code> picks the configured provider, and refunds go back through the provider named on the receipt.<br>
+<b>Without it.</b> <code>BookingService</code> would contain <code>if (provider.equals("payfast")) { int code = ...; if (code == 451) ... }
+else { try { ... } catch (GlobalPayException e) ... }</code>, with SDK types imported into the domain.<br>
+<b>Trade-offs.</b> The adapters must interpret SDK conventions such as GlobalPay's message text, which is fragile if the SDK changes its wording.
+The adapters are the only place to change if that happens.</p>
+</div>
+
+<div class="pattern">
+<h3>4.6 State - booking lifecycle</h3>
+<img src="../uml/render/p-state.svg" style="max-height:75mm">
+<p><b>Problem.</b> Five actions (pay, check in, check out, cancel, mark no-show) are allowed or forbidden depending on six statuses. Refund
+eligibility, room blocking and revenue counting also depend on the status.<br>
+<b>Solution.</b> <code>BookingState</code> returns the next state for an allowed action. <code>AbstractBookingState</code> rejects every action
+with <code>InvalidStateTransitionException</code>, and each concrete state overrides only what it allows (<code>PendingState</code>: pay,
+cancel). <code>Booking</code> asks its state for the next state <i>before</i> doing side effects, so a declined payment or a wrong date leaves it
+unchanged. <code>refundDue</code> is polymorphic: zero from PENDING, policy-based from CONFIRMED.<br>
+<b>Without it.</b> A <code>switch (status)</code> in every action method, and the same switch again for refunds, availability and reports.<br>
+<b>Trade-offs.</b> Six small classes. The allowed transitions are spread across them, which is why figure 3 draws them as labelled
+arrows.</p>
+</div>
+
+<div class="pattern">
+<h3>4.7 Observer - notifications, housekeeping and audit</h3>
+<img src="../uml/render/p-observer.svg">
+<p><b>Problem.</b> Each state change must email the guest, send an SMS if there is a phone number, inform housekeeping of check-outs and write the audit log. New
+channels must not change the booking code.<br>
+<b>Solution.</b> <code>BookingService</code> publishes an immutable <code>BookingEvent</code> to the <code>BookingEventPublisher</code> interface.
+<code>BookingEventBus</code> delivers it to listeners subscribed to all events (email, SMS, audit) or to one type (housekeeping:
+<code>CHECKED_OUT</code> creates a task, <code>CHECK_OUT_UNDONE</code> removes it). Neither <code>Booking</code> nor <code>BookingService</code>
+knows any concrete listener.<br>
+<b>Without it.</b> <code>checkOut()</code> would call the mailer, the SMS gateway, housekeeping and the logger directly (legacy problem #6).<br>
+<b>Trade-offs.</b> The control flow is implicit. Listeners run synchronously in registration order, and a failing listener would abort the
+publish (acceptable for console channels, but it would need isolation for real gateways).</p>
+</div>
+
+<div class="pattern">
+<h3>4.8 Command - receptionist actions with undo/redo (C5)</h3>
+<img src="../uml/render/p-command.svg">
+<p><b>Problem.</b> Receptionists need multi-level undo and redo of create, check-in, check-out and cancel. Undo must respect business rules,
+and every step must be audited.<br>
+<b>Solution.</b> <code>Command</code> (execute, undo, redo). <code>CommandHistory</code> is the invoker, with undo and redo stacks. A new
+command clears redo, and every EXECUTE, UNDO, REDO, REJECTED and UNDO REFUSED goes to the audit log. <code>BookingTransitionCommand</code>
+is a template method: it snapshots the booking (a <code>BookingSnapshot</code> memento, including room status) before acting. On undo it restores
+the snapshot through the receiver (<code>BookingService.revert</code>), which publishes an <code>*_UNDONE</code> event, so the listeners reverse
+their own side effects (U1: the housekeeping task is removed). Guards:</p>
+<ul>
+<li>A version counter refuses to undo a command if the booking has changed since (undo the later action first).</li>
+<li><code>CancelBookingCommand</code> refuses when a refund has been paid, and explains that refunded money cannot be reclaimed (U3).</li>
+<li><code>CheckOutCommand</code> refuses once the room has been cleaned.</li>
+<li><code>CreateBookingCommand</code> refuses once the booking is paid.</li>
+</ul>
+<p>Redo re-executes the action normally, so all business rules apply again (U2 creates the task again).<br>
+<b>Without it.</b> Undo logic scattered through the UI, with special-case "reverse" methods and no single history to redo from.<br>
+<b>Trade-offs.</b> Undo is only as good as the snapshot. Effects outside the booking and room, such as money already sent through a provider,
+cannot be reverted, so they are explicitly refused instead.</p>
+</div>
+
+<!-- ======================================================================= ACCEPTANCE -->
+<h2 class="pb">5. Acceptance scenarios (Appendix A) - results</h2>
+<p>Run from the console ("Run acceptance scenarios") or with <code>java -jar ... --scenarios</code>. Each scenario runs on a freshly wired
+system with a fixed date in 2027. The same run is a JUnit test (<code>AcceptanceScenariosTest</code>). Other unit tests cover the rules beyond Appendix A:
+overlap edges, dirty-room check-in, no-show dates, refund boundaries, adapter limits, the room file format, multi-level undo and the report.</p>
+<table>
+<tr><th style="width:5%">#</th><th style="width:33%">Scenario</th><th style="width:20%">Expected</th><th>Actual (program output)</th><th style="width:6%"></th></tr>
+<!--SCENARIOS-->
+</table>
+
+<!-- ======================================================================= PART D -->
+<h2 class="pb">6. Part D - Change Impact Report</h2>
+<div class="todo"><b>To complete after the change request is announced on day 5.</b> Fill in the three subsections below, tag the repository
+<code>v1.1</code>, and paste the output of <code>git diff --stat v1.0 v1.1</code>.</div>
+<h3>6.1 Change request</h3>
+<p>[Copy the hotel's change request here.]</p>
+<h3>6.2 Files added and modified (<code>git diff --stat v1.0 v1.1</code>)</h3>
+<pre>[paste output]</pre>
+<h3>6.3 What made the change easy, and what made it harder</h3>
+<p>[Name the specific seams that absorbed the change.] Likely candidates, depending on the request:</p>
+<ul>
+<li><i>New room type or extra</i>: a new <code>Room</code> subclass + <code>RoomFactory</code>, or a new <code>ExtraChargeDecorator</code> + one <code>BookingExtra</code> constant.</li>
+<li><i>New pricing rule or promotion</i>: a new <code>PriceAdjustment</code> or <code>PricingPolicy</code>, registered in <code>CompositionRoot</code>.</li>
+<li><i>New refund rule</i>: a new <code>RefundPolicy</code> and one line in the <code>MembershipRefundCalculator</code> configuration.</li>
+<li><i>New provider or notification channel</i>: a new adapter or listener, subscribed in <code>CompositionRoot</code>.</li>
+<li><i>New booking state or action</i>: a new state class, one method on <code>BookingState</code>/<code>AbstractBookingState</code> (default: reject), plus a command if it must be undoable. This is the most invasive kind of change, because the interface grows.</li>
+</ul>
+<h3>6.4 What we would design differently now</h3>
+<p>[Answer honestly after doing the change.]</p>
+
+<!-- ======================================================================= DECISIONS -->
+<h2>7. Decisions and assumptions</h2>
+<ul>
+<li><b>Dates in the scenarios</b> use the year 2027. "Days before check-in" is counted in calendar days from the injected clock's date.</li>
+<li><b>Which bookings block a room.</b> PENDING, CONFIRMED, CHECKED_IN and CHECKED_OUT block their dates; CANCELLED and NO_SHOW free them. Stays are
+half-open intervals [check-in, check-out), so a booking may start on another's check-out day (L2).</li>
+<li><b>Check-in date in the past</b> is rejected by the builder. A booking may start today.</li>
+<li><b>Revenue</b> follows B1 literally: the totals of CONFIRMED, CHECKED_IN and CHECKED_OUT bookings whose check-in is in the month, minus refunds
+paid on bookings checking in that month. Occupancy counts room-nights of the same bookings that fall inside the month (stays crossing a month
+boundary are split), divided by all rooms × days, including rooms under maintenance.</li>
+<li><b>PayFast transaction ids.</b> The SDK returns none, so the adapter generates <code>PF-&lt;booking&gt;-&lt;n&gt;</code>.</li>
+<li><b>Paying</b> and <b>marking no-show</b> are not undoable commands. C5 lists four commands, and money already charged cannot be taken back by an undo.</li>
+<li><b>REST API</b> was not built. The console covers C3.</li>
+</ul>
+
+<!-- ======================================================================= CONTRIBUTION -->
+<h2>8. Contribution statement</h2>
+<table>
+<tr><th style="width:28%">Member</th><th>Responsibilities</th></tr>
+<tr><td>Khaleel Ghazal - 11822730</td><td>Part A diagnosis; requirements analysis and class diagrams; domain model, State, Builder and Factory Method;
+pricing (Strategy, Decorator) and refunds; payment adapters; notifications (Observer); Command with undo/redo; console UI and
+acceptance-scenario runner; unit tests; design document.</td></tr>
+</table>
+
+<!-- ======================================================================= AI -->
+<h2>9. AI Usage Statement</h2>
+<p>I used Claude (Anthropic) as an AI assistant during this project. I gave it the project specification and the starter
+files and used it to:</p>
+<ul>
+<li>generate a first version of the Java implementation (domain model, design patterns, console UI and acceptance-scenario
+runner) and the unit tests;</li>
+<li>draft the Part A diagnosis table and the pattern justifications in this document;</li>
+<li>build the tooling that generates the class diagrams from a hand-written design model and checks them against the code.</li>
+</ul>
+<p>My own work:</p>
+<ul>
+<li>I ran the legacy system and checked each problem in the Part A table against the code.</li>
+<li>I compiled and ran the system and verified all 24 Appendix A scenarios and the unit tests.</li>
+<li>I reviewed every class and design decision, and I can explain each pattern, why it was chosen and its trade-offs.</li>
+</ul>
+<p>I take full responsibility for the submitted code and document.</p>
+
+</body>
+</html>
