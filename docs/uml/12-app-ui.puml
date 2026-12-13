@@ -1,0 +1,155 @@
+@startuml
+title Packages app, ui and scenario (composition root and console)
+set separator none
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+hide empty members
+
+package "edu.najah.hotelhub.app" {
+  class AdjustableClock {
+    - zone : ZoneId
+    - instant : Instant
+    + AdjustableClock(today: LocalDate, zone: ZoneId)
+    + setDate(today: LocalDate) : void
+    + getZone() : ZoneId
+    + withZone(zone: ZoneId) : Clock
+    + instant() : Instant
+  }
+  class AppConfig <<record>> {
+    - paymentProvider : String
+    - pricingPolicy : String
+    - roomsFile : Path
+    - reportsDir : Path
+    {static} + load(file: Path) : AppConfig
+    + withPaymentProvider(provider: String) : AppConfig
+  }
+  class CompositionRoot <<composition root>> {
+    {static} + assemble(config: AppConfig, today: LocalDate, messagesOut: PrintStream) : HotelHub
+  }
+  class HotelHub <<record>> {
+    - clock : AdjustableClock
+    - guests : GuestService
+    - rooms : RoomService
+    - bookings : BookingService
+    - housekeeping : HousekeepingService
+    - reports : ReportService
+    - reportFormatter : ReportFormatter
+    - reportExporter : ReportExporter
+    - pricingPolicies : PricingPolicySelector
+    - paymentGateways : PaymentGatewaySelector
+    - commandHistory : CommandHistory
+    - auditLog : AuditLog
+    - emailOutbox : ConsoleEmailSender
+    - smsOutbox : ConsoleSmsSender
+  }
+  interface HotelHubFactory {
+    {abstract} + create(paymentProvider: String, today: LocalDate, messagesOut: PrintStream) : HotelHub
+  }
+  class Main {
+    {static} + main(args: String[]) : void
+  }
+}
+package "edu.najah.hotelhub.audit" {
+  interface AuditLog
+}
+package "edu.najah.hotelhub.command" {
+  interface Command <<Command>>
+  class CommandHistory <<Invoker>>
+}
+package "edu.najah.hotelhub.payment" {
+  class PaymentGatewaySelector
+}
+package "edu.najah.hotelhub.pricing" {
+  class PricingPolicySelector <<Strategy: Context (runtime switch)>>
+}
+package "edu.najah.hotelhub.report" {
+  class ReportService
+}
+package "edu.najah.hotelhub.scenario" {
+  class AcceptanceScenarios {
+    - factory : HotelHubFactory
+    - out : PrintStream
+    + AcceptanceScenarios(factory: HotelHubFactory, out: PrintStream)
+    + runAll() : boolean
+  }
+  class ScenarioResult <<record>> {
+    - id : String
+    - scenario : String
+    - expected : String
+    - actual : String
+    - passed : boolean
+  }
+}
+package "edu.najah.hotelhub.service" {
+  class BookingService <<Command: Receiver>>
+  class GuestService
+  class HousekeepingService
+  class RoomService
+}
+package "edu.najah.hotelhub.ui" {
+  class ConsoleIO {
+    - in : Scanner
+    - out : PrintStream
+    + ConsoleIO(in: Scanner, out: PrintStream)
+    + out() : PrintStream
+    + println(text: Object) : void
+    + ask(prompt: String) : String
+    + confirm(prompt: String) : boolean
+    + askInt(prompt: String) : int
+    + askDate(prompt: String) : LocalDate
+    + success(text: String) : void
+    + error(text: String) : void
+  }
+  class ConsoleUI {
+    - hub : HotelHub
+    - io : ConsoleIO
+    - scenarios : AcceptanceScenarios
+    + ConsoleUI(hub: HotelHub, io: ConsoleIO, scenarios: AcceptanceScenarios)
+    + run() : void
+  }
+  class Menu {
+    - title : String
+    - actions : List<MenuAction>
+    - io : ConsoleIO
+    + Menu(title: String, actions: List<MenuAction>, io: ConsoleIO)
+    + run() : void
+  }
+  class MenuAction <<record>> {
+    - label : String
+    - action : Runnable
+  }
+}
+package "java.time" {
+  class Clock
+}
+
+Main ..> CompositionRoot : assemble(..)
+Main ..> AppConfig : load(..)
+Main ..> ConsoleUI : creates
+Main ..> AcceptanceScenarios : creates
+Main ..> HotelHubFactory : lambda
+CompositionRoot ..> HotelHub : creates
+CompositionRoot ..> AppConfig
+HotelHubFactory ..> HotelHub
+Clock <|-- AdjustableClock
+HotelHub --> "1" AdjustableClock
+HotelHub --> "1" BookingService
+HotelHub --> "1" GuestService
+HotelHub --> "1" RoomService
+HotelHub --> "1" HousekeepingService
+HotelHub --> "1" ReportService
+HotelHub --> "1" CommandHistory
+HotelHub --> "1" PricingPolicySelector
+HotelHub --> "1" PaymentGatewaySelector
+HotelHub --> "1" AuditLog
+ConsoleUI --> "1" HotelHub
+ConsoleUI --> "1" ConsoleIO
+ConsoleUI --> "1" AcceptanceScenarios
+ConsoleUI ..> Menu : creates
+ConsoleUI ..> Command : creates commands
+Menu "1" *-- "1..*" MenuAction
+Menu --> "1" ConsoleIO
+AcceptanceScenarios --> "1" HotelHubFactory
+AcceptanceScenarios ..> ScenarioResult : creates
+@enduml

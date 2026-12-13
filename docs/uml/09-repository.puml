@@ -1,0 +1,96 @@
+@startuml
+title Packages repository and repository.memory
+set separator none
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+hide empty members
+
+package "edu.najah.hotelhub.model" {
+  class Booking <<State: Context / Builder: Product>>
+  class Guest
+  class HousekeepingTask
+  abstract class Room <<Factory Method: Product>>
+}
+package "edu.najah.hotelhub.model.factory" {
+  class RoomFactoryRegistry
+}
+package "edu.najah.hotelhub.repository" {
+  interface BookingRepository <<Repository>> {
+    {abstract} + nextId() : String
+    {abstract} + save(booking: Booking) : void
+    {abstract} + remove(id: String) : void
+    {abstract} + findById(id: String) : Optional<Booking>
+    {abstract} + findByRoom(roomNumber: String) : List<Booking>
+    {abstract} + findAll() : List<Booking>
+  }
+  interface GuestRepository <<Repository>> {
+    {abstract} + nextId() : String
+    {abstract} + save(guest: Guest) : void
+    {abstract} + findById(id: String) : Optional<Guest>
+    {abstract} + findAll() : List<Guest>
+  }
+  interface HousekeepingTaskRepository <<Repository>> {
+    {abstract} + nextId() : String
+    {abstract} + save(task: HousekeepingTask) : void
+    {abstract} + remove(id: String) : void
+    {abstract} + findAll() : List<HousekeepingTask>
+  }
+  class RoomFileLoader <<Factory Method: Client>> {
+    - factories : RoomFactoryRegistry
+    + RoomFileLoader(factories: RoomFactoryRegistry)
+    + load(file: Path) : List<Room>
+    + parse(lines: List<String>) : List<Room>
+  }
+  interface RoomRepository <<Repository>> {
+    {abstract} + save(room: Room) : void
+    {abstract} + findByNumber(number: String) : Optional<Room>
+    {abstract} + findAll() : List<Room>
+  }
+}
+package "edu.najah.hotelhub.repository.memory" {
+  class InMemoryBookingRepository {
+    - bookings : Map<String, Booking>
+    - sequence : int
+    + nextId() : String
+    + save(booking: Booking) : void
+    + remove(id: String) : void
+    + findById(id: String) : Optional<Booking>
+    + findByRoom(roomNumber: String) : List<Booking>
+    + findAll() : List<Booking>
+  }
+  class InMemoryGuestRepository {
+    - guests : Map<String, Guest>
+    - sequence : int
+    + nextId() : String
+    + save(guest: Guest) : void
+    + findById(id: String) : Optional<Guest>
+    + findAll() : List<Guest>
+  }
+  class InMemoryHousekeepingTaskRepository {
+    - tasks : Map<String, HousekeepingTask>
+    - sequence : int
+    + nextId() : String
+    + save(task: HousekeepingTask) : void
+    + remove(id: String) : void
+    + findAll() : List<HousekeepingTask>
+  }
+  class InMemoryRoomRepository {
+    - rooms : Map<String, Room>
+    + save(room: Room) : void
+    + findByNumber(number: String) : Optional<Room>
+    + findAll() : List<Room>
+  }
+}
+
+RoomRepository <|.. InMemoryRoomRepository
+GuestRepository <|.. InMemoryGuestRepository
+BookingRepository <|.. InMemoryBookingRepository
+HousekeepingTaskRepository <|.. InMemoryHousekeepingTaskRepository
+InMemoryRoomRepository "1" o-- "0..*" Room
+InMemoryGuestRepository "1" o-- "0..*" Guest
+InMemoryBookingRepository "1" o-- "0..*" Booking
+InMemoryHousekeepingTaskRepository "1" o-- "0..*" HousekeepingTask
+RoomFileLoader --> "1" RoomFactoryRegistry
+RoomFileLoader ..> Room : loads
+@enduml

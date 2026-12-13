@@ -1,0 +1,122 @@
+@startuml
+title Package pricing: price calculation (Strategy + Decorator)
+set separator none
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+hide empty members
+
+package "edu.najah.hotelhub.model" {
+  class DateRange
+  class Guest
+  enum MembershipLevel
+  class PriceQuote <<record>>
+  abstract class Room <<Factory Method: Product>>
+}
+package "edu.najah.hotelhub.pricing" {
+  class AirportPickupDecorator <<ConcreteDecorator>> {
+    + AirportPickupDecorator(inner: PriceCalculator)
+    # extraCharge(stay: DateRange) : Money
+    # label() : String
+  }
+  class ExtraBedDecorator <<ConcreteDecorator>> {
+    + ExtraBedDecorator(inner: PriceCalculator)
+    # extraCharge(stay: DateRange) : Money
+    # label() : String
+  }
+  abstract class ExtraChargeDecorator <<Decorator>> {
+    - inner : PriceCalculator
+    # ExtraChargeDecorator(inner: PriceCalculator)
+    {abstract} # extraCharge(stay: DateRange) : Money
+    {abstract} # label() : String
+    + subtotal(stay: DateRange) : Money
+    + describe(stay: DateRange) : String
+  }
+  class LateCheckoutDecorator <<ConcreteDecorator>> {
+    + LateCheckoutDecorator(inner: PriceCalculator)
+    # extraCharge(stay: DateRange) : Money
+    # label() : String
+  }
+  class LongStayAdjustment {
+    + factor(context: PricingContext) : BigDecimal
+  }
+  class MembershipDiscountAdjustment {
+    + factor(context: PricingContext) : BigDecimal
+  }
+  interface PriceAdjustment {
+    {abstract} + factor(context: PricingContext) : BigDecimal
+  }
+  interface PriceCalculator <<Decorator: Component>> {
+    {abstract} + subtotal(stay: DateRange) : Money
+    {abstract} + describe(stay: DateRange) : String
+  }
+  interface PriceQuoter {
+    {abstract} + quote(room: Room, guest: Guest, stay: DateRange, extras: Collection<BookingExtra>) : PriceQuote
+  }
+  class PricingContext <<record>> {
+    - guest : Guest
+    - stay : DateRange
+  }
+  interface PricingPolicy <<Strategy>> {
+    {abstract} + name() : String
+    {abstract} + apply(subtotal: BigDecimal, context: PricingContext) : BigDecimal
+  }
+  class PricingPolicySelector <<Strategy: Context (runtime switch)>> {
+    - policies : Map<String, PricingPolicy>
+    - active : PricingPolicy
+    + PricingPolicySelector(policies: Map<String, PricingPolicy>, initialKey: String)
+    + active() : PricingPolicy
+    + activate(key: String) : void
+    + keys() : Set<String>
+  }
+  class PricingService {
+    - policies : PricingPolicySelector
+    + PricingService(policies: PricingPolicySelector)
+    + quote(room: Room, guest: Guest, stay: DateRange, extras: Collection<BookingExtra>) : PriceQuote
+  }
+  class RamadanOfferPolicy <<ConcreteStrategy>> {
+    + name() : String
+    + apply(subtotal: BigDecimal, context: PricingContext) : BigDecimal
+  }
+  class RoomPriceCalculator <<ConcreteComponent>> {
+    - room : Room
+    + RoomPriceCalculator(room: Room)
+    + subtotal(stay: DateRange) : Money
+    + describe(stay: DateRange) : String
+  }
+  class StandardPricingPolicy <<ConcreteStrategy>> {
+    - adjustments : List<PriceAdjustment>
+    + StandardPricingPolicy(adjustments: List<PriceAdjustment>)
+    + name() : String
+    + apply(subtotal: BigDecimal, context: PricingContext) : BigDecimal
+  }
+  class SummerSeasonAdjustment {
+    + factor(context: PricingContext) : BigDecimal
+  }
+}
+
+PriceCalculator <|.. RoomPriceCalculator
+RoomPriceCalculator --> "1" Room
+PriceCalculator <|.. ExtraChargeDecorator
+ExtraChargeDecorator "0..1" o-- "1" PriceCalculator : inner
+ExtraChargeDecorator <|-- ExtraBedDecorator
+ExtraChargeDecorator <|-- AirportPickupDecorator
+ExtraChargeDecorator <|-- LateCheckoutDecorator
+PricingPolicy <|.. StandardPricingPolicy
+PricingPolicy <|.. RamadanOfferPolicy
+StandardPricingPolicy "1" o-- "0..*" PriceAdjustment : adjustments
+PriceAdjustment <|.. SummerSeasonAdjustment
+PriceAdjustment <|.. LongStayAdjustment
+PriceAdjustment <|.. MembershipDiscountAdjustment
+PricingPolicy ..> PricingContext
+PriceAdjustment ..> PricingContext
+PricingContext --> "1" Guest
+PricingContext --> "1" DateRange
+PricingPolicySelector "1" o-- "1..*" PricingPolicy : policies / active
+PriceQuoter <|.. PricingService
+PricingService --> "1" PricingPolicySelector
+PricingService ..> PriceCalculator : builds chain
+PricingService ..> PriceQuote : creates
+PriceQuoter ..> PriceQuote
+MembershipDiscountAdjustment ..> MembershipLevel
+@enduml

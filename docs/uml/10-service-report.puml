@@ -1,0 +1,130 @@
+@startuml
+title Packages service and report
+set separator none
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+hide empty members
+
+package "edu.najah.hotelhub.model" {
+  class Booking <<State: Context / Builder: Product>>
+  class HousekeepingTask
+}
+package "edu.najah.hotelhub.notification" {
+  class BookingEvent <<record>>
+  interface BookingEventPublisher <<Observer: Subject>>
+}
+package "edu.najah.hotelhub.payment" {
+  class PaymentService <<Adapter: Client>>
+}
+package "edu.najah.hotelhub.pricing" {
+  interface PriceQuoter
+}
+package "edu.najah.hotelhub.refund" {
+  interface RefundCalculator
+}
+package "edu.najah.hotelhub.report" {
+  class MonthlyReport <<record>> {
+    - month : YearMonth
+    - roomCount : int
+    - daysInMonth : int
+    - bookedRoomNights : int
+    - occupancyRate : BigDecimal
+    - grossRevenue : Money
+    - refunds : Money
+    - revenue : Money
+    - countedBookings : int
+  }
+  interface ReportExporter {
+    {abstract} + export(report: MonthlyReport, formattedText: String) : Path
+  }
+  class ReportFormatter {
+    + format(r: MonthlyReport) : String
+  }
+  class ReportService {
+    - bookings : BookingRepository
+    - rooms : RoomRepository
+    + ReportService(bookings: BookingRepository, rooms: RoomRepository)
+    + monthly(month: YearMonth) : MonthlyReport
+  }
+  class TextFileReportExporter {
+    - directory : Path
+    + TextFileReportExporter(directory: Path)
+    + export(report: MonthlyReport, formattedText: String) : Path
+  }
+}
+package "edu.najah.hotelhub.repository" {
+  interface BookingRepository <<Repository>>
+  interface GuestRepository <<Repository>>
+  interface HousekeepingTaskRepository <<Repository>>
+  interface RoomRepository <<Repository>>
+}
+package "edu.najah.hotelhub.service" {
+  class BookingService <<Command: Receiver>> {
+    - bookings : BookingRepository
+    - priceQuoter : PriceQuoter
+    - payments : PaymentService
+    - refunds : RefundCalculator
+    - events : BookingEventPublisher
+    - clock : Clock
+    + BookingService(bookings: BookingRepository, priceQuoter: PriceQuoter, payments: PaymentService, refunds: RefundCalculator, events: BookingEventPublisher, clock: Clock)
+    + create(request: Booking.Builder) : Booking
+    + pay(bookingId: String) : Booking
+    + checkIn(bookingId: String) : Booking
+    + checkOut(bookingId: String) : Booking
+    + cancel(bookingId: String) : Money
+    + markNoShow(bookingId: String) : Booking
+    + withdraw(booking: Booking) : void
+    + reinstate(booking: Booking) : void
+    + revert(booking: Booking, before: BookingSnapshot, undoEvent: BookingEventType) : void
+    + ensureRoomFreeFor(booking: Booking) : void
+    + find(id: String) : Booking
+    + all() : List<Booking>
+  }
+  class GuestService {
+    - guests : GuestRepository
+    + GuestService(guests: GuestRepository)
+    + register(name: String, email: String, phone: String, level: MembershipLevel) : Guest
+    + find(id: String) : Guest
+    + all() : List<Guest>
+  }
+  class HousekeepingService {
+    - tasks : HousekeepingTaskRepository
+    - rooms : RoomService
+    - clock : Clock
+    + HousekeepingService(tasks: HousekeepingTaskRepository, rooms: RoomService, clock: Clock)
+    + createTask(roomNumber: String, bookingId: String) : HousekeepingTask
+    + removeOpenTask(bookingId: String) : void
+    + allTasks() : List<HousekeepingTask>
+    + openTasks() : List<HousekeepingTask>
+    + markRoomCleaned(roomNumber: String) : void
+  }
+  class RoomService {
+    - rooms : RoomRepository
+    + RoomService(rooms: RoomRepository)
+    + all() : List<Room>
+    + find(number: String) : Room
+    + startMaintenance(number: String) : void
+    + endMaintenance(number: String) : void
+  }
+}
+
+BookingService --> "1" BookingRepository
+BookingService --> "1" PriceQuoter
+BookingService --> "1" PaymentService
+BookingService --> "1" RefundCalculator
+BookingService --> "1" BookingEventPublisher : events
+BookingService ..> BookingEvent : publishes
+BookingService ..> Booking
+GuestService --> "1" GuestRepository
+RoomService --> "1" RoomRepository
+HousekeepingService --> "1" HousekeepingTaskRepository
+HousekeepingService --> "1" RoomService
+HousekeepingService ..> HousekeepingTask : creates
+ReportService --> "1" BookingRepository
+ReportService --> "1" RoomRepository
+ReportService ..> MonthlyReport : creates
+ReportFormatter ..> MonthlyReport
+ReportExporter <|.. TextFileReportExporter
+ReportExporter ..> MonthlyReport
+@enduml

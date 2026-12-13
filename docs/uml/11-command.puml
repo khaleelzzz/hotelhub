@@ -1,0 +1,102 @@
+@startuml
+title Package command: receptionist actions with undo/redo (Command)
+set separator none
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+hide empty members
+
+package "edu.najah.hotelhub.audit" {
+  interface AuditLog
+}
+package "edu.najah.hotelhub.command" {
+  abstract class BookingTransitionCommand <<Command (template)>> {
+    # bookingService : BookingService
+    # bookingId : String
+    - before : BookingSnapshot
+    - versionAfterExecute : int
+    # BookingTransitionCommand(bookingService: BookingService, bookingId: String)
+    {abstract} # perform() : void
+    {abstract} # undoEvent() : BookingEventType
+    # ensureUndoable(booking: Booking) : void
+    + execute() : void
+    + undo() : void
+  }
+  class CancelBookingCommand <<ConcreteCommand>> {
+    - refund : Money
+    + CancelBookingCommand(bookingService: BookingService, bookingId: String)
+    # perform() : void
+    # ensureUndoable(booking: Booking) : void
+    # undoEvent() : BookingEventType
+    + description() : String
+    + refund() : Money
+  }
+  class CheckInCommand <<ConcreteCommand>> {
+    + CheckInCommand(bookingService: BookingService, bookingId: String)
+    # perform() : void
+    # undoEvent() : BookingEventType
+    + description() : String
+  }
+  class CheckOutCommand <<ConcreteCommand>> {
+    + CheckOutCommand(bookingService: BookingService, bookingId: String)
+    # perform() : void
+    # ensureUndoable(booking: Booking) : void
+    # undoEvent() : BookingEventType
+    + description() : String
+  }
+  interface Command <<Command>> {
+    {abstract} + execute() : void
+    {abstract} + undo() : void
+    + redo() : void
+    {abstract} + description() : String
+  }
+  class CommandHistory <<Invoker>> {
+    - undoStack : Deque<Command>
+    - redoStack : Deque<Command>
+    - auditLog : AuditLog
+    + CommandHistory(auditLog: AuditLog)
+    + execute(command: Command) : void
+    + undo() : String
+    + redo() : String
+    + canUndo() : boolean
+    + canRedo() : boolean
+  }
+  class CreateBookingCommand <<ConcreteCommand>> {
+    - bookingService : BookingService
+    - request : Booking.Builder
+    - booking : Booking
+    - versionAfterExecute : int
+    + CreateBookingCommand(bookingService: BookingService, request: Booking.Builder)
+    + execute() : void
+    + undo() : void
+    + redo() : void
+    + description() : String
+    + booking() : Booking
+  }
+}
+package "edu.najah.hotelhub.exception" {
+  class UndoNotAllowedException
+}
+package "edu.najah.hotelhub.model" {
+  class Booking <<State: Context / Builder: Product>>
+  class "Booking.Builder" as BookingBuilder <<Builder>>
+  class BookingSnapshot <<record>> <<Memento>>
+}
+package "edu.najah.hotelhub.service" {
+  class BookingService <<Command: Receiver>>
+}
+
+Command <|.. CreateBookingCommand
+Command <|.. BookingTransitionCommand
+BookingTransitionCommand <|-- CheckInCommand
+BookingTransitionCommand <|-- CheckOutCommand
+BookingTransitionCommand <|-- CancelBookingCommand
+CommandHistory "1" o-- "0..*" Command : undo / redo stacks
+CommandHistory --> "1" AuditLog
+CreateBookingCommand --> "1" BookingService : receiver
+BookingTransitionCommand --> "1" BookingService : receiver
+CreateBookingCommand --> "1" BookingBuilder : request
+CreateBookingCommand --> "0..1" Booking
+BookingTransitionCommand "1" *-- "0..1" BookingSnapshot : before
+CommandHistory ..> UndoNotAllowedException
+@enduml

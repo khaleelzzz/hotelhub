@@ -1,0 +1,89 @@
+@startuml
+title Package model.state: booking lifecycle (State)
+set separator none
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+hide empty members
+
+package "edu.najah.hotelhub.exception" {
+  class InvalidStateTransitionException
+}
+package "edu.najah.hotelhub.model" {
+  enum BookingStatus
+}
+package "edu.najah.hotelhub.model.state" {
+  abstract class AbstractBookingState <<State (default behaviour)>> {
+    + pay() : BookingState
+    + checkIn() : BookingState
+    + checkOut() : BookingState
+    + cancel() : BookingState
+    + markNoShow() : BookingState
+    + refundDue(booking: Booking, today: LocalDate, calculator: RefundCalculator) : Money
+    + blocksRoom() : boolean
+    + countsTowardRevenue() : boolean
+    # reject(action: String) : InvalidStateTransitionException
+  }
+  interface BookingState <<State>> {
+    {abstract} + status() : BookingStatus
+    {abstract} + pay() : BookingState
+    {abstract} + checkIn() : BookingState
+    {abstract} + checkOut() : BookingState
+    {abstract} + cancel() : BookingState
+    {abstract} + markNoShow() : BookingState
+    {abstract} + refundDue(booking: Booking, today: LocalDate, calculator: RefundCalculator) : Money
+    {abstract} + blocksRoom() : boolean
+    {abstract} + countsTowardRevenue() : boolean
+  }
+  class CancelledState <<ConcreteState>> {
+    + status() : BookingStatus
+    + blocksRoom() : boolean
+  }
+  class CheckedInState <<ConcreteState>> {
+    + status() : BookingStatus
+    + checkOut() : BookingState
+    + countsTowardRevenue() : boolean
+  }
+  class CheckedOutState <<ConcreteState>> {
+    + status() : BookingStatus
+    + countsTowardRevenue() : boolean
+  }
+  class ConfirmedState <<ConcreteState>> {
+    + status() : BookingStatus
+    + checkIn() : BookingState
+    + cancel() : BookingState
+    + markNoShow() : BookingState
+    + refundDue(booking: Booking, today: LocalDate, calculator: RefundCalculator) : Money
+    + countsTowardRevenue() : boolean
+  }
+  class NoShowState <<ConcreteState>> {
+    + status() : BookingStatus
+    + blocksRoom() : boolean
+  }
+  class PendingState <<ConcreteState>> {
+    + status() : BookingStatus
+    + pay() : BookingState
+    + cancel() : BookingState
+  }
+}
+package "edu.najah.hotelhub.refund" {
+  interface RefundCalculator
+}
+
+BookingState <|.. AbstractBookingState
+AbstractBookingState <|-- PendingState
+AbstractBookingState <|-- ConfirmedState
+AbstractBookingState <|-- CheckedInState
+AbstractBookingState <|-- CheckedOutState
+AbstractBookingState <|-- CancelledState
+AbstractBookingState <|-- NoShowState
+BookingState ..> BookingStatus
+BookingState ..> RefundCalculator
+AbstractBookingState ..> InvalidStateTransitionException : throws
+PendingState ..> ConfirmedState : pay
+PendingState ..> CancelledState : cancel
+ConfirmedState ..> CheckedInState : checkIn
+ConfirmedState ..> CancelledState : cancel
+ConfirmedState ..> NoShowState : markNoShow
+CheckedInState ..> CheckedOutState : checkOut
+@enduml

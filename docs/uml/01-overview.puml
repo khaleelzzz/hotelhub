@@ -1,0 +1,129 @@
+@startuml
+title HotelHub - package overview (key classes; every class is in the package diagrams)
+set separator none
+skinparam shadowing false
+hide members
+
+package "edu.najah.hotelhub.model" as P_model {
+  class Booking <<State: Context / Builder: Product>>
+  class "Booking.Builder" as BookingBuilder <<Builder>>
+  class Guest
+  abstract class Room <<Factory Method: Product>>
+  class SingleRoom <<ConcreteProduct>>
+  class DoubleRoom <<ConcreteProduct>>
+  class SuiteRoom <<ConcreteProduct>>
+  class Money
+  class DateRange
+  class Email
+  class HousekeepingTask
+}
+package "edu.najah.hotelhub.model.state" as P_model_state {
+  interface BookingState <<State>>
+  abstract class AbstractBookingState <<State (default behaviour)>>
+  class PendingState <<ConcreteState>>
+  class ConfirmedState <<ConcreteState>>
+}
+package "edu.najah.hotelhub.model.factory" as P_model_factory {
+  interface RoomFactory <<Factory Method: Creator>>
+  class RoomFactoryRegistry
+}
+package "edu.najah.hotelhub.pricing" as P_pricing {
+  interface PriceQuoter
+  class PricingService
+  class PricingPolicySelector <<Strategy: Context (runtime switch)>>
+  interface PricingPolicy <<Strategy>>
+  interface PriceCalculator <<Decorator: Component>>
+  abstract class ExtraChargeDecorator <<Decorator>>
+}
+package "edu.najah.hotelhub.refund" as P_refund {
+  interface RefundCalculator
+  interface RefundPolicy <<Strategy>>
+}
+package "edu.najah.hotelhub.payment" as P_payment {
+  class PaymentService <<Adapter: Client>>
+  interface PaymentGateway <<Adapter: Target>>
+  class PaymentGatewaySelector
+}
+package "edu.najah.hotelhub.payment.adapter" as P_payment_adapter {
+  class PayFastPaymentAdapter <<Adapter>>
+  class GlobalPayPaymentAdapter <<Adapter>>
+}
+package "com.thirdparty" as P_com_thirdparty {
+  class PayFastClient <<Adaptee (3rd-party, unmodified)>>
+  class GlobalPayGateway <<Adaptee (3rd-party, unmodified)>>
+}
+package "edu.najah.hotelhub.notification" as P_notification {
+  interface BookingEventPublisher <<Observer: Subject>>
+  class BookingEventBus <<ConcreteSubject>>
+  interface BookingEventListener <<Observer>>
+}
+package "edu.najah.hotelhub.audit" as P_audit {
+  interface AuditLog
+}
+package "edu.najah.hotelhub.repository" as P_repository {
+  interface BookingRepository <<Repository>>
+  interface RoomRepository <<Repository>>
+  class RoomFileLoader <<Factory Method: Client>>
+}
+package "edu.najah.hotelhub.service" as P_service {
+  class BookingService <<Command: Receiver>>
+  class HousekeepingService
+}
+package "edu.najah.hotelhub.report" as P_report {
+  class ReportService
+}
+package "edu.najah.hotelhub.command" as P_command {
+  interface Command <<Command>>
+  class CommandHistory <<Invoker>>
+}
+package "edu.najah.hotelhub.app" as P_app {
+  class Main
+  class CompositionRoot <<composition root>>
+  class HotelHub <<record>>
+}
+package "edu.najah.hotelhub.ui" as P_ui {
+  class ConsoleUI
+}
+package "edu.najah.hotelhub.scenario" as P_scenario {
+  class AcceptanceScenarios
+}
+
+P_app ..> P_audit
+P_app ..> P_command
+P_app ..> P_payment
+P_app ..> P_pricing
+P_app ..> P_report
+P_app ..> P_scenario
+P_app ..> P_service
+P_app ..> P_ui
+P_command ..> P_audit
+P_command ..> P_model
+P_command ..> P_service
+P_model ..> P_model_state
+P_model ..> P_pricing
+P_model ..> P_refund
+P_model_factory ..> P_model
+P_model_state ..> P_model
+P_model_state ..> P_refund
+P_notification ..> P_audit
+P_notification ..> P_model
+P_notification ..> P_service
+P_payment ..> P_model
+P_payment_adapter ..> P_com_thirdparty
+P_payment_adapter ..> P_payment
+P_pricing ..> P_model
+P_refund ..> P_model
+P_report ..> P_repository
+P_repository ..> P_model
+P_repository ..> P_model_factory
+P_scenario ..> P_app
+P_service ..> P_model
+P_service ..> P_notification
+P_service ..> P_payment
+P_service ..> P_pricing
+P_service ..> P_refund
+P_service ..> P_repository
+P_ui ..> P_app
+P_ui ..> P_command
+P_ui ..> P_scenario
+@enduml

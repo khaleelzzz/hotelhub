@@ -1,0 +1,156 @@
+@startuml
+title Package model (1 of 2): Booking, its Builder and its parts
+set separator none
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+hide empty members
+
+package "edu.najah.hotelhub.model" {
+  class Booking <<State: Context / Builder: Product>> {
+    - id : String
+    - guest : Guest
+    - room : Room
+    - stay : DateRange
+    - extras : List<BookingExtra>
+    - specialRequests : String
+    - bookedOn : LocalDate
+    - quote : PriceQuote
+    - state : BookingState
+    - payment : PaymentReceipt
+    - refundedAmount : Money
+    - refund : RefundReceipt
+    - version : int
+    {static} + builder() : Builder
+    + id() : String
+    + guest() : Guest
+    + room() : Room
+    + stay() : DateRange
+    + extras() : List<BookingExtra>
+    + specialRequests() : Optional<String>
+    + bookedOn() : LocalDate
+    + quote() : PriceQuote
+    + total() : Money
+    + status() : BookingStatus
+    + payment() : Optional<PaymentReceipt>
+    + refundedAmount() : Money
+    + refund() : Optional<RefundReceipt>
+    + version() : int
+    + conflictsWith(other: DateRange) : boolean
+    + countsTowardRevenue() : boolean
+    + pay(charge: Supplier<PaymentReceipt>) : void
+    + checkIn(today: LocalDate) : void
+    + checkOut() : void
+    + cancel(today: LocalDate, calculator: RefundCalculator, refundIssuer: Function<Money, RefundReceipt>) : Money
+    + markNoShow(today: LocalDate) : void
+    + snapshot() : BookingSnapshot
+    + restore(snapshot: BookingSnapshot) : void
+  }
+  class "Booking.Builder" as BookingBuilder <<Builder>> {
+    - id : String
+    - guest : Guest
+    - room : Room
+    - checkIn : LocalDate
+    - checkOut : LocalDate
+    - extras : Set<BookingExtra>
+    - specialRequests : String
+    - bookedOn : LocalDate
+    - quoter : PriceQuoter
+    + id(id: String) : Builder
+    + guest(guest: Guest) : Builder
+    + room(room: Room) : Builder
+    + checkIn(checkIn: LocalDate) : Builder
+    + checkOut(checkOut: LocalDate) : Builder
+    + withExtraBed() : Builder
+    + withAirportPickup() : Builder
+    + withLateCheckout() : Builder
+    + withExtra(extra: BookingExtra) : Builder
+    + specialRequests(text: String) : Builder
+    + bookedOn(today: LocalDate) : Builder
+    + pricedBy(quoter: PriceQuoter) : Builder
+    + room() : Room
+    + stay() : DateRange
+    + build() : Booking
+  }
+  enum BookingExtra {
+    EXTRA_BED
+    AIRPORT_PICKUP
+    LATE_CHECKOUT
+    --
+    - label : String
+    - decorator : UnaryOperator<PriceCalculator>
+    + label() : String
+    + decorate(inner: PriceCalculator) : PriceCalculator
+  }
+  class BookingSnapshot <<record>> <<Memento>> {
+    - state : BookingState
+    - payment : PaymentReceipt
+    - refundedAmount : Money
+    - refund : RefundReceipt
+    - roomStatus : RoomStatus
+    - version : int
+  }
+  enum BookingStatus {
+    PENDING
+    CONFIRMED
+    CHECKED_IN
+    CHECKED_OUT
+    CANCELLED
+    NO_SHOW
+  }
+  class DateRange
+  class Guest
+  class Money
+  class PaymentReceipt <<record>> {
+    - provider : String
+    - transactionId : String
+    - amount : Money
+  }
+  class PriceQuote <<record>> {
+    - subtotal : Money
+    - total : Money
+    - policyName : String
+    - breakdown : String
+  }
+  class RefundReceipt <<record>> {
+    - provider : String
+    - refundId : String
+    - amount : Money
+  }
+  abstract class Room <<Factory Method: Product>>
+  enum RoomStatus
+}
+package "edu.najah.hotelhub.model.state" {
+  interface BookingState <<State>>
+}
+package "edu.najah.hotelhub.pricing" {
+  interface PriceCalculator <<Decorator: Component>>
+  interface PriceQuoter
+}
+package "edu.najah.hotelhub.refund" {
+  interface RefundCalculator
+}
+
+Booking "0..*" --> "1" Guest : guest
+Booking "0..*" --> "1" Room : room
+Booking "1" *-- "1" DateRange : stay
+Booking "1" *-- "1" PriceQuote : quote
+Booking --> "0..*" BookingExtra : extras
+Booking "0..*" --> "1" BookingState : state
+Booking "1" *-- "0..1" PaymentReceipt : payment
+Booking "1" *-- "0..1" RefundReceipt : refund
+Booking +-- BookingBuilder
+BookingBuilder ..> Booking : builds
+BookingBuilder --> "0..1" PriceQuoter : quoter
+BookingBuilder --> "0..1" Guest
+BookingBuilder --> "0..1" Room
+Booking ..> BookingSnapshot : creates / restores
+Booking ..> BookingStatus
+Booking ..> RefundCalculator : cancel(..)
+BookingSnapshot --> "1" BookingState
+BookingSnapshot --> "1" RoomStatus
+PriceQuote "1" *-- "2" Money
+PaymentReceipt "1" *-- "1" Money
+RefundReceipt "1" *-- "1" Money
+BookingExtra ..> PriceCalculator : decorate(..)
+@enduml
