@@ -1,0 +1,9 @@
+target/
+out/
+reports/
+*.class
+.idea/
+*.iml
+.vscode/
+__pycache__/
+docs/uml/render/*.dot
