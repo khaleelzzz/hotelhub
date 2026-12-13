@@ -1,0 +1,149 @@
+@startuml
+title Packages notification and audit (Observer)
+set separator none
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+hide empty members
+
+package "edu.najah.hotelhub.audit" {
+  class AuditEntry <<record>> {
+    - sequence : int
+    - date : LocalDate
+    - category : String
+    - message : String
+  }
+  interface AuditLog {
+    {abstract} + record(category: String, message: String) : void
+    {abstract} + entries() : List<AuditEntry>
+  }
+  class InMemoryAuditLog {
+    - clock : Clock
+    - entries : List<AuditEntry>
+    + InMemoryAuditLog(clock: Clock)
+    + record(category: String, message: String) : void
+    + entries() : List<AuditEntry>
+  }
+}
+package "edu.najah.hotelhub.model" {
+  class Guest
+}
+package "edu.najah.hotelhub.notification" {
+  class AuditLogListener <<ConcreteObserver>> {
+    - auditLog : AuditLog
+    + AuditLogListener(auditLog: AuditLog)
+    + onEvent(event: BookingEvent) : void
+  }
+  class BookingEvent <<record>> {
+    - type : BookingEventType
+    - bookingId : String
+    - guest : Guest
+    - roomNumber : String
+    - status : BookingStatus
+    - detail : String
+    - date : LocalDate
+    {static} + of(type: BookingEventType, booking: Booking, detail: String, date: LocalDate) : BookingEvent
+    + summary() : String
+  }
+  class BookingEventBus <<ConcreteSubject>> {
+    - allEvents : List<BookingEventListener>
+    - byType : Map<BookingEventType, List<BookingEventListener>>
+    + subscribe(listener: BookingEventListener) : void
+    + subscribe(type: BookingEventType, listener: BookingEventListener) : void
+    + publish(event: BookingEvent) : void
+  }
+  interface BookingEventListener <<Observer>> {
+    {abstract} + onEvent(event: BookingEvent) : void
+  }
+  interface BookingEventPublisher <<Observer: Subject>> {
+    {abstract} + publish(event: BookingEvent) : void
+  }
+  enum BookingEventType {
+    CREATED
+    CONFIRMED
+    PAYMENT_DECLINED
+    CHECKED_IN
+    CHECKED_OUT
+    CANCELLED
+    NO_SHOW
+    CREATION_UNDONE
+    CHECK_IN_UNDONE
+    CHECK_OUT_UNDONE
+    CANCELLATION_UNDONE
+    --
+    - description : String
+    + description() : String
+  }
+  class ConsoleEmailSender {
+    - out : PrintStream
+    - sent : List<SentMessage>
+    + ConsoleEmailSender(out: PrintStream)
+    + send(to: Email, subject: String, body: String) : void
+    + sent() : List<SentMessage>
+  }
+  class ConsoleSmsSender {
+    - out : PrintStream
+    - sent : List<SentMessage>
+    + ConsoleSmsSender(out: PrintStream)
+    + send(to: PhoneNumber, text: String) : void
+    + sent() : List<SentMessage>
+  }
+  class EmailNotificationListener <<ConcreteObserver>> {
+    - sender : EmailSender
+    + EmailNotificationListener(sender: EmailSender)
+    + onEvent(event: BookingEvent) : void
+  }
+  interface EmailSender {
+    {abstract} + send(to: Email, subject: String, body: String) : void
+  }
+  class HousekeepingCheckOutListener <<ConcreteObserver>> {
+    - housekeeping : HousekeepingService
+    + HousekeepingCheckOutListener(housekeeping: HousekeepingService)
+    + onEvent(event: BookingEvent) : void
+  }
+  class HousekeepingUndoListener <<ConcreteObserver>> {
+    - housekeeping : HousekeepingService
+    + HousekeepingUndoListener(housekeeping: HousekeepingService)
+    + onEvent(event: BookingEvent) : void
+  }
+  class SentMessage <<record>> {
+    - channel : String
+    - recipient : String
+    - text : String
+  }
+  class SmsNotificationListener <<ConcreteObserver>> {
+    - sender : SmsSender
+    + SmsNotificationListener(sender: SmsSender)
+    + onEvent(event: BookingEvent) : void
+  }
+  interface SmsSender {
+    {abstract} + send(to: PhoneNumber, text: String) : void
+  }
+}
+package "edu.najah.hotelhub.service" {
+  class HousekeepingService
+}
+
+BookingEventListener <|.. EmailNotificationListener
+BookingEventListener <|.. SmsNotificationListener
+BookingEventListener <|.. AuditLogListener
+BookingEventListener <|.. HousekeepingCheckOutListener
+BookingEventListener <|.. HousekeepingUndoListener
+BookingEventPublisher <|.. BookingEventBus
+BookingEventBus "1" o-- "0..*" BookingEventListener : listeners
+BookingEventListener ..> BookingEvent
+BookingEventPublisher ..> BookingEvent
+BookingEvent --> "1" BookingEventType : type
+BookingEvent --> "1" Guest
+EmailNotificationListener --> "1" EmailSender
+SmsNotificationListener --> "1" SmsSender
+EmailSender <|.. ConsoleEmailSender
+SmsSender <|.. ConsoleSmsSender
+ConsoleEmailSender "1" *-- "0..*" SentMessage : sent
+ConsoleSmsSender "1" *-- "0..*" SentMessage : sent
+AuditLogListener --> "1" AuditLog
+HousekeepingCheckOutListener --> "1" HousekeepingService
+HousekeepingUndoListener --> "1" HousekeepingService
+AuditLog <|.. InMemoryAuditLog
+InMemoryAuditLog "1" *-- "0..*" AuditEntry : entries
+@enduml

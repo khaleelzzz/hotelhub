@@ -1,0 +1,140 @@
+@startuml
+title Package model (2 of 2): guests, rooms, housekeeping and value objects
+set separator none
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+hide empty members
+
+package "edu.najah.hotelhub.model" {
+  class DateRange {
+    - checkIn : LocalDate
+    - checkOut : LocalDate
+    {static} + of(checkIn: LocalDate, checkOut: LocalDate) : DateRange
+    + checkIn() : LocalDate
+    + checkOut() : LocalDate
+    + nights() : int
+    + overlaps(other: DateRange) : boolean
+    + nightsWithin(month: YearMonth) : int
+  }
+  class DoubleRoom <<ConcreteProduct>> {
+    + DoubleRoom(number: String, status: RoomStatus)
+    + typeName() : String
+    + chargesFor(nights: int) : Money
+  }
+  class Email {
+    - value : String
+    {static} + of(raw: String) : Email
+    + value() : String
+  }
+  class Guest {
+    - id : String
+    - name : String
+    - email : Email
+    - phone : PhoneNumber
+    - membership : MembershipLevel
+    + Guest(id: String, name: String, email: Email, phone: PhoneNumber, membership: MembershipLevel)
+    + id() : String
+    + name() : String
+    + email() : Email
+    + phone() : Optional<PhoneNumber>
+    + membership() : MembershipLevel
+  }
+  class HousekeepingTask {
+    - id : String
+    - roomNumber : String
+    - bookingId : String
+    - createdOn : LocalDate
+    - status : TaskStatus
+    + HousekeepingTask(id: String, roomNumber: String, bookingId: String, createdOn: LocalDate)
+    + id() : String
+    + roomNumber() : String
+    + bookingId() : String
+    + createdOn() : LocalDate
+    + status() : TaskStatus
+    + isOpen() : boolean
+    + complete() : void
+  }
+  enum MembershipLevel {
+    REGULAR
+    SILVER
+    GOLD
+    --
+    - priceFactor : BigDecimal
+    + priceFactor() : BigDecimal
+  }
+  class Money {
+    - amount : BigDecimal
+    {static} + of(amount: BigDecimal) : Money
+    {static} + of(amount: String) : Money
+    {static} + of(amount: long) : Money
+    + toBigDecimal() : BigDecimal
+    + plus(other: Money) : Money
+    + minus(other: Money) : Money
+    + times(quantity: long) : Money
+    + times(factor: BigDecimal) : Money
+    + isPositive() : boolean
+    + isGreaterThan(other: Money) : boolean
+  }
+  class PhoneNumber {
+    - value : String
+    {static} + of(raw: String) : PhoneNumber
+    + value() : String
+  }
+  abstract class Room <<Factory Method: Product>> {
+    - number : String
+    - status : RoomStatus
+    # Room(number: String, status: RoomStatus)
+    + number() : String
+    + status() : RoomStatus
+    {abstract} + typeName() : String
+    {abstract} + chargesFor(nights: int) : Money
+    + ensureBookable() : void
+    + occupy() : void
+    + vacate() : void
+    + markCleaned() : void
+    + startMaintenance() : void
+    + endMaintenance() : void
+    + restoreStatus(previous: RoomStatus) : void
+  }
+  enum RoomStatus {
+    AVAILABLE
+    OCCUPIED
+    DIRTY
+    MAINTENANCE
+    --
+    - bookable : boolean
+    - readyForCheckIn : boolean
+    + isBookable() : boolean
+    + isReadyForCheckIn() : boolean
+  }
+  class SingleRoom <<ConcreteProduct>> {
+    + SingleRoom(number: String, status: RoomStatus)
+    + typeName() : String
+    + chargesFor(nights: int) : Money
+  }
+  class SuiteRoom <<ConcreteProduct>> {
+    + SuiteRoom(number: String, status: RoomStatus)
+    + typeName() : String
+    + chargesFor(nights: int) : Money
+  }
+  enum TaskStatus {
+    OPEN
+    COMPLETED
+  }
+}
+package "java.lang" {
+  class Comparable
+}
+
+Guest "1" *-- "1" Email
+Guest "1" *-- "0..1" PhoneNumber
+Guest --> "1" MembershipLevel
+Room <|-- SingleRoom
+Room <|-- DoubleRoom
+Room <|-- SuiteRoom
+Room --> "1" RoomStatus : status
+Room ..> Money
+Comparable <|.. Money
+HousekeepingTask --> "1" TaskStatus
+@enduml

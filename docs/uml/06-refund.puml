@@ -1,0 +1,44 @@
+@startuml
+title Package refund: refund policies (Strategy)
+set separator none
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+hide empty members
+
+package "edu.najah.hotelhub.model" {
+  class Booking <<State: Context / Builder: Product>>
+  enum MembershipLevel
+}
+package "edu.najah.hotelhub.refund" {
+  class FullRefundPolicy <<ConcreteStrategy>> {
+    + name() : String
+    + refundRate(daysBeforeCheckIn: long) : BigDecimal
+  }
+  class MembershipRefundCalculator <<Strategy: Context>> {
+    - overrides : Map<MembershipLevel, RefundPolicy>
+    - defaultPolicy : RefundPolicy
+    + MembershipRefundCalculator(defaultPolicy: RefundPolicy, overrides: Map<MembershipLevel, RefundPolicy>)
+    + policyFor(level: MembershipLevel) : RefundPolicy
+    + refundFor(booking: Booking, today: LocalDate) : Money
+  }
+  interface RefundCalculator {
+    {abstract} + refundFor(booking: Booking, today: LocalDate) : Money
+  }
+  interface RefundPolicy <<Strategy>> {
+    {abstract} + name() : String
+    {abstract} + refundRate(daysBeforeCheckIn: long) : BigDecimal
+  }
+  class TieredRefundPolicy <<ConcreteStrategy>> {
+    + name() : String
+    + refundRate(daysBeforeCheckIn: long) : BigDecimal
+  }
+}
+
+RefundPolicy <|.. TieredRefundPolicy
+RefundPolicy <|.. FullRefundPolicy
+RefundCalculator <|.. MembershipRefundCalculator
+MembershipRefundCalculator "1" o-- "1..*" RefundPolicy : default + overrides
+MembershipRefundCalculator ..> MembershipLevel
+RefundCalculator ..> Booking
+@enduml

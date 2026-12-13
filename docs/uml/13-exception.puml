@@ -1,0 +1,99 @@
+@startuml
+title Package exception
+set separator none
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+hide empty members
+
+package "edu.najah.hotelhub.exception" {
+  class CheckInNotAllowedException {
+    + CheckInNotAllowedException(message: String)
+  }
+  class EntityNotFoundException {
+    + EntityNotFoundException(kind: String, id: String)
+  }
+  abstract class HotelHubException {
+    # HotelHubException(message: String)
+  }
+  class InvalidBookingException {
+    + InvalidBookingException(message: String)
+  }
+  class InvalidDateRangeException {
+    + InvalidDateRangeException(message: String)
+  }
+  class InvalidEmailException {
+    + InvalidEmailException(email: String)
+  }
+  class InvalidPhoneNumberException {
+    + InvalidPhoneNumberException(phone: String)
+  }
+  class InvalidRoomStatusException {
+    + InvalidRoomStatusException(message: String)
+  }
+  class InvalidStateTransitionException {
+    + InvalidStateTransitionException(action: String, currentState: String)
+  }
+  class NoShowNotAllowedException {
+    + NoShowNotAllowedException(message: String)
+  }
+  class NothingToUndoException {
+    + NothingToUndoException(what: String)
+  }
+  class PaymentDeclinedException {
+    + PaymentDeclinedException(message: String)
+  }
+  class PaymentFailedException {
+    + PaymentFailedException(message: String)
+  }
+  class ReportExportException {
+    + ReportExportException(message: String)
+  }
+  class RoomFileFormatException {
+    + RoomFileFormatException(message: String)
+  }
+  class RoomNotAvailableException {
+    + RoomNotAvailableException(message: String)
+  }
+  class RoomNotReadyException {
+    + RoomNotReadyException(message: String)
+  }
+  class RoomUnderMaintenanceException {
+    + RoomUnderMaintenanceException(roomNumber: String)
+  }
+  class UndoNotAllowedException {
+    + UndoNotAllowedException(message: String)
+  }
+  class UnknownProviderException {
+    + UnknownProviderException(kind: String, name: String)
+  }
+  class UnknownRoomTypeException {
+    + UnknownRoomTypeException(type: String, lineNumber: int)
+  }
+}
+package "java.lang" {
+  class RuntimeException
+}
+
+RuntimeException <|-- HotelHubException
+RoomNotAvailableException <|-- RoomUnderMaintenanceException
+HotelHubException <|-- InvalidBookingException
+HotelHubException <|-- RoomFileFormatException
+HotelHubException <|-- UndoNotAllowedException
+HotelHubException <|-- PaymentDeclinedException
+HotelHubException <|-- InvalidPhoneNumberException
+HotelHubException <|-- InvalidStateTransitionException
+HotelHubException <|-- InvalidEmailException
+HotelHubException <|-- EntityNotFoundException
+HotelHubException <|-- RoomNotAvailableException
+HotelHubException <|-- PaymentFailedException
+HotelHubException <|-- NoShowNotAllowedException
+HotelHubException <|-- UnknownProviderException
+HotelHubException <|-- RoomNotReadyException
+HotelHubException <|-- InvalidDateRangeException
+HotelHubException <|-- NothingToUndoException
+HotelHubException <|-- ReportExportException
+HotelHubException <|-- UnknownRoomTypeException
+HotelHubException <|-- CheckInNotAllowedException
+HotelHubException <|-- InvalidRoomStatusException
+@enduml

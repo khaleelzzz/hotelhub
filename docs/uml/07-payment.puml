@@ -1,0 +1,85 @@
+@startuml
+title Packages payment, payment.adapter and com.thirdparty (Adapter)
+set separator none
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+hide empty members
+
+package "com.thirdparty" {
+  class GlobalPayGateway <<Adaptee (3rd-party, unmodified)>> {
+    + charge(apiToken: String, amount: BigDecimal, currency: String, reference: String) : String
+    + refund(apiToken: String, transactionId: String, amount: BigDecimal) : void
+  }
+  class "GlobalPayGateway.GlobalPayException" as GlobalPayGatewayGlobalPayException {
+    + GlobalPayException(msg: String)
+  }
+  class PayFastClient <<Adaptee (3rd-party, unmodified)>> {
+    + makeTxn(merchantKey: String, amountInCents: long, currencyIso: String) : int
+    + reverseTxn(merchantKey: String, amountInCents: long) : int
+  }
+}
+package "edu.najah.hotelhub.exception" {
+  class PaymentDeclinedException
+}
+package "edu.najah.hotelhub.model" {
+  class PaymentReceipt <<record>>
+  class RefundReceipt <<record>>
+}
+package "edu.najah.hotelhub.payment" {
+  interface PaymentGateway <<Adapter: Target>> {
+    {abstract} + providerName() : String
+    {abstract} + charge(reference: String, amount: Money) : PaymentReceipt
+    {abstract} + refund(original: PaymentReceipt, amount: Money) : RefundReceipt
+  }
+  class PaymentGatewaySelector {
+    - gatewaysByKey : Map<String, PaymentGateway>
+    - active : PaymentGateway
+    + PaymentGatewaySelector(gatewaysByKey: Map<String, PaymentGateway>, initialKey: String)
+    + active() : PaymentGateway
+    + activate(key: String) : void
+    + keys() : Set<String>
+    + byProviderName(providerName: String) : PaymentGateway
+  }
+  class PaymentService <<Adapter: Client>> {
+    - gateways : PaymentGatewaySelector
+    + PaymentService(gateways: PaymentGatewaySelector)
+    + charge(booking: Booking) : PaymentReceipt
+    + refund(original: PaymentReceipt, amount: Money) : RefundReceipt
+  }
+}
+package "edu.najah.hotelhub.payment.adapter" {
+  class GlobalPayPaymentAdapter <<Adapter>> {
+    - gateway : GlobalPayGateway
+    - apiToken : String
+    - currency : String
+    + GlobalPayPaymentAdapter(gateway: GlobalPayGateway, apiToken: String, currency: String)
+    + providerName() : String
+    + charge(reference: String, amount: Money) : PaymentReceipt
+    + refund(original: PaymentReceipt, amount: Money) : RefundReceipt
+  }
+  class PayFastPaymentAdapter <<Adapter>> {
+    - client : PayFastClient
+    - merchantKey : String
+    - currency : String
+    - sequence : AtomicLong
+    + PayFastPaymentAdapter(client: PayFastClient, merchantKey: String, currency: String)
+    + providerName() : String
+    + charge(reference: String, amount: Money) : PaymentReceipt
+    + refund(original: PaymentReceipt, amount: Money) : RefundReceipt
+  }
+}
+
+PaymentGateway <|.. PayFastPaymentAdapter
+PaymentGateway <|.. GlobalPayPaymentAdapter
+PayFastPaymentAdapter --> "1" PayFastClient : adaptee
+GlobalPayPaymentAdapter --> "1" GlobalPayGateway : adaptee
+GlobalPayGateway +-- GlobalPayGatewayGlobalPayException
+GlobalPayPaymentAdapter ..> GlobalPayGatewayGlobalPayException : catches + translates
+PayFastPaymentAdapter ..> PaymentDeclinedException : throws
+GlobalPayPaymentAdapter ..> PaymentDeclinedException : throws
+PaymentGateway ..> PaymentReceipt
+PaymentGateway ..> RefundReceipt
+PaymentGatewaySelector "1" o-- "1..*" PaymentGateway : gateways / active
+PaymentService --> "1" PaymentGatewaySelector
+@enduml

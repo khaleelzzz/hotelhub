@@ -1,0 +1,48 @@
+@startuml
+title Package model.factory: room creation (Factory Method)
+set separator none
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+hide empty members
+
+package "edu.najah.hotelhub.model" {
+  class DoubleRoom <<ConcreteProduct>>
+  abstract class Room <<Factory Method: Product>>
+  class SingleRoom <<ConcreteProduct>>
+  class SuiteRoom <<ConcreteProduct>>
+}
+package "edu.najah.hotelhub.model.factory" {
+  class DoubleRoomFactory <<ConcreteCreator>> {
+    + typeCode() : String
+    + createRoom(number: String, status: RoomStatus) : Room
+  }
+  interface RoomFactory <<Factory Method: Creator>> {
+    {abstract} + typeCode() : String
+    {abstract} + createRoom(number: String, status: RoomStatus) : Room
+  }
+  class RoomFactoryRegistry {
+    - factories : Map<String, RoomFactory>
+    + RoomFactoryRegistry(factories: Collection<? extends RoomFactory>)
+    + forType(typeCode: String) : Optional<RoomFactory>
+    + all() : Collection<RoomFactory>
+  }
+  class SingleRoomFactory <<ConcreteCreator>> {
+    + typeCode() : String
+    + createRoom(number: String, status: RoomStatus) : Room
+  }
+  class SuiteRoomFactory <<ConcreteCreator>> {
+    + typeCode() : String
+    + createRoom(number: String, status: RoomStatus) : Room
+  }
+}
+
+RoomFactory <|.. SingleRoomFactory
+SingleRoomFactory ..> SingleRoom : creates
+RoomFactory <|.. DoubleRoomFactory
+DoubleRoomFactory ..> DoubleRoom : creates
+RoomFactory <|.. SuiteRoomFactory
+SuiteRoomFactory ..> SuiteRoom : creates
+RoomFactory ..> Room : createRoom
+RoomFactoryRegistry "1" o-- "1..*" RoomFactory : factories
+@enduml
